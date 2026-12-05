@@ -1,1 +1,0 @@
-(A) 2026-12-05 add 'Options' section when running `verg` alongside 'Release' and 'Cancel' to enter a menu with options, such as selecting a specific release-as version where it will prompt for user input for a specific version, to use a major bump, to use a minor bump, or to use a patch bump specifically before releasing. #feat @feat
