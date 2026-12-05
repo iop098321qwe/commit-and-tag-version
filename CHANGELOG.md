@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.1.0](https://github.com/iop098321qwe/commit-and-tag-version/compare/v0.0.21...v0.1.0) (2026-12-05)
+
+### Features
+
+* **verg:** add interactive release version options ([b541251](https://github.com/iop098321qwe/commit-and-tag-version/commit/b5412511b94842d2d8ad9a431754a3ba506e9b00))
+
+### Documentation
+
+* **agents:** explain how to verify the release menu ([25e260d](https://github.com/iop098321qwe/commit-and-tag-version/commit/25e260d705a074665a57aeb39cf5474e0afd58e7))
+* **agents:** explain how to write release-ready commits ([98d6e4e](https://github.com/iop098321qwe/commit-and-tag-version/commit/98d6e4e9339cb33388c11da95a166172078bb8ca))
+
 ## [0.0.21](https://github.com/iop098321qwe/commit-and-tag-version/compare/v0.0.20...v0.0.21) (2026-11-25)
 
 ### Bug Fixes
