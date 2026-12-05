@@ -39,8 +39,9 @@ or release automation.
 
 - Root files hold the initial project overview, license, and repo
   policies.
-- Verification needed: add top-level directories here when the repo
-  grows.
+- `tests/` holds shell regression checks.
+- `docs/` holds the Zensical documentation source; `site/` holds its
+  generated output.
 
 ## Tracked Files Overview
 
@@ -60,31 +61,18 @@ or release automation.
 - `package.json`: Verification needed: document this tracked file after review.
 - `package-lock.json`: Verification needed: document this tracked file after review.
 - `README.md`: Primary repository overview and setup notes.
-- `site/404.html`: Verification needed: document this tracked file after review.
-- `site/assets/images/favicon.png`: Verification needed: document this tracked file after review.
-- `site/assets/javascripts/bundle.ee611ef6.min.js`: Verification needed: document this tracked file after review.
-- `site/assets/javascripts/LICENSE`: Verification needed: document this tracked file after review.
-- `site/assets/javascripts/workers/search.b6b7e04f.min.js`: Verification needed: document this tracked file after review.
-- `site/assets/stylesheets/classic/main.82a87433.min.css`: Verification needed: document this tracked file after review.
-- `site/assets/stylesheets/classic/palette.7dc9a0ad.min.css`: Verification needed: document this tracked file after review.
-- `site/assets/stylesheets/modern/main.19d3147f.min.css`: Verification needed: document this tracked file after review.
-- `site/assets/stylesheets/modern/palette.dfe2e883.min.css`: Verification needed: document this tracked file after review.
-- `site/CHANGELOG/index.html`: Verification needed: document this tracked file after review.
-- `site/index.html`: Verification needed: document this tracked file after review.
-- `site/objects.inv`: Verification needed: document this tracked file after review.
-- `site/search.json`: Verification needed: document this tracked file after review.
-- `site/sitemap.xml`: Verification needed: document this tracked file after review.
-- `tests/browser.sh`: Verification needed: document this tracked file after review.
-- `tests/preview.sh`: Verification needed: document this tracked file after review.
+- `site/`: Generated Zensical pages, assets, and indexes.
+- `tests/browser.sh`: Browser selection and launch regression checks.
+- `tests/preview.sh`: Release preview, version selection, and cancellation
+  regression checks.
 - `todo.txt`: Root task list placeholder for bootstrap workflows.
 - `zensical.toml`: Verification needed: document this tracked file after review.
 
 ## Architecture
 
-- This repository starts from a minimal scaffold and may not define
-  subsystems yet.
-- Verification needed: describe components, boundaries, and data flow
-  after they are introduced.
+- `cbc-module.sh` exposes `verg`, which uses Gum for interactive release
+  choices and runs `commit-and-tag-version` through npm. Use the same
+  release arguments for the dry-run preview and the confirmed release.
 
 ## Commands
 
@@ -97,8 +85,7 @@ or release automation.
 
 ## Testing
 
-- Verification needed: add test commands and expectations when tests
-  exist.
+- Run `npm test` for the Bash browser and release preview checks.
 - Do not claim coverage, test gates, or suites that are not verified.
 
 ## Linting and Formatting
