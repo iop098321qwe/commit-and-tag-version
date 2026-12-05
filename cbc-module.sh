@@ -123,12 +123,20 @@ function _verg_preview() (
   preview_file=$(mktemp) || return 1
   trap 'rm -f "$preview_file"' EXIT
 
+  local -a preview_args=("$@")
+  local option_count=0 arg
+  for arg in "$@"; do
+    [[ "$arg" == -- ]] && break
+    option_count=$((option_count + 1))
+  done
+
   # Leave npm's stdout and stdin alone for install prompts. Redirect only
   # the release tool, after npm has resolved the package and launched Bash.
   _verg_message '#cdd6f4' 'Preparing release preview...' || return 1
   if ! npx --package=commit-and-tag-version -- bash -c \
     'output=$1; shift; exec commit-and-tag-version "$@" > "$output"' \
-    _ "$preview_file" "$@" --dry-run --skip.commit --skip.tag; then
+    _ "$preview_file" "${preview_args[@]:0:option_count}" \
+    --dry-run --skip.commit --skip.tag "${preview_args[@]:option_count}"; then
     if [[ -s "$preview_file" ]]; then
       gum style --foreground '#f38ba8' --padding '0 2' < "$preview_file" >&2
     fi
@@ -184,6 +192,104 @@ function _verg_preview() (
   fi
 )
 
+function _verg_release_prompt() (
+  export CLICOLOR_FORCE=1
+  local -a buttons=(Release Options Cancel) active=() inactive=() row
+  local label selected_button unselected_button selected=0 key sequence choice
+  local size columns padding='0 3'
+  size=$(stty size 2>/dev/null) || size='24 80'
+  columns=${size##* }
+  [[ "$columns" -ge 43 || "$columns" -eq 0 ]] || padding='0 1'
+  for label in "${buttons[@]}"; do
+    selected_button=$(gum style --padding "$padding" \
+      --foreground '#1e1e2e' --background '#b4befe' -- "$label" </dev/null) || return 1
+    unselected_button=$(gum style --padding "$padding" \
+      --foreground "${GUM_CONFIRM_UNSELECTED_FOREGROUND-254}" \
+      --background "${GUM_CONFIRM_UNSELECTED_BACKGROUND-235}" \
+      -- "$label" </dev/null) || return 1
+    active+=("$selected_button")
+    inactive+=("$unselected_button")
+  done
+
+  local prompt help='' separator part hint action
+  local help_text='←→ toggle • enter submit • y Release • o Options • n Cancel'
+  prompt=$(gum style --foreground '#b4befe' \
+    --background "${GUM_CONFIRM_PROMPT_BACKGROUND-}" \
+    -- 'Create this release?' </dev/null) || return 1
+  if [[ ${GUM_CONFIRM_SHOW_HELP:-true} != false &&
+        ( "$columns" -ge ${#help_text} || "$columns" -eq 0 ) ]]; then
+    separator=$(gum style --foreground '#3c3c3c' -- ' • ' </dev/null) || return 1
+    for part in '←→ toggle' 'enter submit' 'y Release' 'o Options' 'n Cancel'; do
+      hint=$(gum style --foreground '#626262' -- "${part%% *}" </dev/null) || return 1
+      action=$(gum style --foreground '#4a4a4a' -- "${part#* }" </dev/null) || return 1
+      help+="${help:+$separator}$hint $action"
+    done
+  fi
+
+  printf ' %s\n\n' "$prompt" >&2
+  if [[ -n "$help" ]]; then
+    printf '\n\n%s\033[2A\r' "$help" >&2
+  fi
+  # The cursor stays on the button row, two lines below the prompt.
+  trap 'printf "\r\033[2A\033[J" >&2' EXIT
+  while true; do
+    row=("${inactive[@]}")
+    row[selected]=${active[selected]}
+    printf '\r\033[2K %s  %s  %s' "${row[@]}" >&2
+    IFS= read -rsn1 key || return 1
+    case "$key" in
+      '') choice=${buttons[selected]}; break ;;
+      y|Y) choice=Release; break ;;
+      o|O) choice=Options; break ;;
+      n|N) choice=Cancel; break ;;
+      $'\t') selected=$(((selected + 1) % 3)) ;;
+      $'\e')
+        IFS= read -rsn2 -t 0.1 sequence || sequence=''
+        case "$sequence" in
+          '[D'|'OD'|'[Z') selected=$(((selected + 2) % 3)) ;;
+          '[C'|'OC') selected=$(((selected + 1) % 3)) ;;
+          '') return 1 ;;
+        esac
+        ;;
+    esac
+  done
+  printf '%s\n' "$choice"
+)
+
+function _verg_confirm_release() {
+  _verg_release_prompt </dev/tty
+}
+
+function _verg_release_option() {
+  local choice version
+  local number='(0|[1-9][0-9]*)'
+  local prerelease="($number|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)"
+  local semver="^v?$number\.$number\.$number"
+  semver+="(-$prerelease(\.$prerelease)*)?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$"
+
+  while choice=$(gum choose --header 'Release options' \
+    --header.foreground '#b4befe' --cursor.foreground '#b4befe' \
+    'Exact version' Major Minor Patch Back); do
+    case "$choice" in
+      'Exact version')
+        while version=$(gum input --header 'Enter the release version' \
+          --placeholder '1.2.3' --header.foreground '#b4befe'); do
+          if [[ "$version" =~ $semver ]]; then
+            printf '%s\n' "$version"
+            return 0
+          fi
+          _verg_message '#f38ba8' 'Enter a valid semantic version (e.g. 1.2.3).' >&2
+        done
+        ;;
+      Major) printf '%s\n' major; return 0 ;;
+      Minor) printf '%s\n' minor; return 0 ;;
+      Patch) printf '%s\n' patch; return 0 ;;
+      *) return 1 ;;
+    esac
+  done
+  return 1
+}
+
 function verg() {
   local repo_root
   repo_root=$(git rev-parse --show-toplevel 2>/dev/null) || {
@@ -227,18 +333,27 @@ function verg() {
   fi
 
   _verg_heading 'Release Preview' "Repository  ${repo_root##*/}" "Branch      $branch" || return 1
-  local -a args=("$@")
-  local release_override=0 arg
-  for arg in "${args[@]}"; do
-    case "$arg" in
-      --release-as|--release-as=*|-r) release_override=1; break ;;
+  local -a args=("$@") base_args=() positional_args=()
+  local release_override=0 option_index
+  # Keep caller arguments intact until a menu choice replaces the override.
+  for ((option_index = 0; option_index < ${#args[@]}; option_index++)); do
+    case "${args[option_index]}" in
+      --release-as|--releaseAs|-r)
+        release_override=1
+        option_index=$((option_index + 1))
+        ;;
+      --release-as=*|--releaseAs=*|-r=*) release_override=1 ;;
+      --)
+        positional_args=("${args[@]:option_index}")
+        break
+        ;;
+      *) base_args+=("${args[option_index]}") ;;
     esac
   done
-  if [[ "$release_override" -eq 0 ]]; then
-    if ! git describe --tags --abbrev=0 >/dev/null 2>&1; then
-      args+=(--release-as 0.0.1)
-      _verg_message '#f9e2af' 'No reachable tag found; previewing version 0.0.1.'
-    fi
+  if [[ "$release_override" -eq 0 ]] &&
+    ! git describe --tags --abbrev=0 >/dev/null 2>&1; then
+    args=("${base_args[@]}" --release-as 0.0.1 "${positional_args[@]}")
+    _verg_message '#f9e2af' 'No reachable tag found; previewing version 0.0.1.'
   fi
   _verg_preview "${args[@]}" || return 1
 
@@ -249,12 +364,24 @@ function verg() {
   fi
   _verg_message '#cdd6f4' 'Create the release commit and tag, then push both.' \
     'Create a GitHub draft if changelog notes are available; do not publish it.'
-  if ! gum confirm --prompt.foreground '#b4befe' \
-    --selected.background '#b4befe' --selected.foreground '#1e1e2e' \
-    --affirmative Release --negative Cancel 'Create this release?'; then
-    _verg_message '#9399b2' 'Release cancelled. No release was created.'
-    return 0
-  fi
+  local release_choice release_version
+  while true; do
+    release_choice=$(_verg_confirm_release) || release_choice=Cancel
+    case "$release_choice" in
+      Release) break ;;
+      Options)
+        if release_version=$(_verg_release_option); then
+          args=("${base_args[@]}" --release-as "$release_version"
+            "${positional_args[@]}")
+          _verg_preview "${args[@]}" || return 1
+        fi
+        ;;
+      *)
+        _verg_message '#9399b2' 'Release cancelled. No release was created.'
+        return 0
+        ;;
+    esac
+  done
 
   _verg_heading 'Release Progress' || return 1
   if [[ -f "$zensical_config" ]]; then
